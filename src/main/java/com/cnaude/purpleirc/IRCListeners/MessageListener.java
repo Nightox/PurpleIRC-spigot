@@ -53,18 +53,10 @@ public class MessageListener extends ListenerAdapter {
         Channel channel = event.getChannel();
         User user = event.getUser();
 
-        plugin.logDebug("IRC message caught [channel: " + channel.getName()
-                + " (" + channel.getMode() + ")] [nick: " + user.getNick()
-                + "] [message: " + message + "]");
+        if (user == null) {
+            return;
+        }
         try {
-            if (plugin.shortifyHook != null && ircBot.isShortifyEnabled(channel.getName())) {
-                plugin.logDebug("Shortifying message (before): " + message);
-                message = plugin.shortifyHook.shorten(message);
-                plugin.logDebug("Shortifying message (after): " + message);
-            } else {
-                plugin.logDebug("Shortify: false");
-            }
-
             if (ircBot.isValidChannel(channel.getName())) {
                 plugin.ircMessageHandler.processMessage(ircBot, user, channel, message, false);
             } else {

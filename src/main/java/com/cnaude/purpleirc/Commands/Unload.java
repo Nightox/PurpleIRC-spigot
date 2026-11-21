@@ -53,9 +53,8 @@ public class Unload implements IRCCommandInterface {
             if (plugin.ircBots.containsKey(bot)) {
                 sender.sendMessage(ChatColor.WHITE + "Unloading " + bot + "...");
                 String fileName = plugin.ircBots.get(bot).file.getName();
-                plugin.ircBots.get(bot).quit();
                 plugin.ircBots.get(bot).saveConfig(plugin.getServer().getConsoleSender());
-                plugin.ircBots.remove(bot);
+                plugin.ircBots.remove(bot).shutdown();
                 if (args.length >= 3) {
                     if (args[2].equalsIgnoreCase("disable")) {
                         sender.sendMessage(ChatColor.WHITE + "Renaming " + fileName + " to " + fileName + ".disabled");

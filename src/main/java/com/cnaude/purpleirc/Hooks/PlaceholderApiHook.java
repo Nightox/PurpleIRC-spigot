@@ -38,19 +38,20 @@ public class PlaceholderApiHook {
         this.plugin = plugin;
     }
 
+    private static final Pattern TOKEN = Pattern.compile("%\\w+%");
+
     public String setPlaceholders(Player player, String message) {
-        String m = message;
-        plugin.logDebug("[setPlaceholders: before] " + m);
-        if (player != null && message != null) {
-            m = PlaceholderAPI.setPlaceholders(player, message);
+        if (player == null || message == null || message.indexOf('%') < 0) {
+            return message;
         }
-        plugin.logDebug("[setPlaceholders: after] " + m);
-        // put my tokens back toupper case
-        Matcher matcher = Pattern.compile("(%\\w+%)").matcher(m);
+        String m = PlaceholderAPI.setPlaceholders(player, message);
+        // put my tokens back to upper case
+        Matcher matcher = TOKEN.matcher(m);
+        StringBuilder sb = new StringBuilder(m.length());
         while (matcher.find()) {
-            m = m.replace(matcher.group(), matcher.group().toUpperCase());
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group().toUpperCase()));
         }
-        plugin.logDebug("[setPlaceholders: after case fix] " + m);
-        return m;
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 }

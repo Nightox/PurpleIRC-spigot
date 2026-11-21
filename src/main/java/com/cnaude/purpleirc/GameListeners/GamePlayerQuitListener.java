@@ -18,6 +18,7 @@ package com.cnaude.purpleirc.GameListeners;
 
 import com.cnaude.purpleirc.PurpleBot;
 import com.cnaude.purpleirc.PurpleIRC;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -43,26 +44,18 @@ public class GamePlayerQuitListener implements Listener {
      *
      * @param event
      */
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuitEvent(final PlayerQuitEvent event) {
-        plugin.logDebug("onPlayerQuitEvent [" + plugin.quitDelay + "]: " + event.getPlayer().getName());
-        if (plugin.kickedPlayers.contains(event.getPlayer().getName())) {
-            plugin.kickedPlayers.remove(event.getPlayer().getName());
-            plugin.logDebug("Player "
-                    + event.getPlayer().getName()
-                    + " was in the recently kicked list. Not sending quit message.");
+        if (plugin.ircBots.isEmpty()) {
             return;
         }
-        plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, new Runnable() {
-            @Override
-            public void run() {
-                for (PurpleBot ircBot : plugin.ircBots.values()) {
-                    ircBot.gameQuit(event.getPlayer(), event.getQuitMessage());
-                    if (plugin.netPackets != null) {
-                        plugin.netPackets.updateTabList(event.getPlayer());
-                    }
-                    ircBot.sendRemotePlayerInfo();
-                }
+        final Player player = event.getPlayer();
+        final String quitMessage = event.getQuitMessage();
+        // Vanish state must be read while the player is still online.
+        final boolean vanished = plugin.vanishHook.isVanished(player);
+        plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+            for (PurpleBot ircBot : plugin.ircBots.values()) {
+                ircBot.gameQuit(player, quitMessage, vanished);
             }
         }, plugin.quitDelay);
     }

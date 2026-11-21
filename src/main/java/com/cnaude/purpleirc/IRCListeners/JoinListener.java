@@ -71,16 +71,12 @@ public class JoinListener extends ListenerAdapter {
             plugin.logDebug("Setting channel modes: " + channelName + " => " + ircBot.channelModes.get(channel.getName()));
             channel.send().setMode(ircBot.channelModes.get(channelName));
             ircBot.fixTopic(channel, channel.getTopic(), channel.getTopicSetter());
-            ircBot.updateNickList(channel);
             if (ircBot.msgOnJoin.containsKey(channelName) && ircBot.joinMsg.containsKey(channelName)) {
                 if (ircBot.msgOnJoin.get(channelName) && !ircBot.joinMsg.get(channelName).isEmpty()) {
                     plugin.logDebug("Sending on join message to IRC server: " + ircBot.joinMsg.get(channelName));
                     ircBot.asyncRawlineNow(ircBot.joinMsg.get(channelName));
                 }
             }
-        }
-        if (plugin.netPackets != null) {
-            plugin.netPackets.addToTabList(user.getNick(), ircBot, channel);
         }
     }
 }

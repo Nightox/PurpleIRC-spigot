@@ -52,26 +52,15 @@ public class NickChangeListener extends ListenerAdapter {
         String newNick = event.getNewNick();
         String oldNick = event.getOldNick();
         User user = event.getUser();
-        plugin.logDebug("OLD: " + oldNick);
-        plugin.logDebug("NEW: " + newNick);
-
-        for (String channelName : ircBot.channelNicks.keySet()) {
-            Channel channel = ircBot.getChannel(channelName);
-            if (channel != null) {
-                if (ircBot.enabledMessages.get(channelName).contains(TemplateName.IRC_NICK_CHANGE)) {                   
-                    String message = plugin.tokenizer.ircNickChangeTokenizer(user, oldNick, newNick, channelName, ircBot);
-                    plugin.broadcastToGame(message, channelName, "irc.message.nickchange");
-                }
-                if (plugin.netPackets != null) {
-                    plugin.netPackets.remFromTabList(oldNick);
-                    plugin.netPackets.addToTabList(newNick, ircBot, channel);
-                }
-                if (ircBot.channelNicks.get(channelName).contains(oldNick)) {
-                    ircBot.channelNicks.get(channelName).remove(oldNick);
-                    plugin.logDebug("Removing " + oldNick);
-                }
-                ircBot.channelNicks.get(channelName).add(newNick);
-                plugin.logDebug("Adding " + newNick);
+        if (user == null) {
+            return;
+        }
+        for (Channel channel : user.getChannels()) {
+            String channelName = channel.getName();
+            if (ircBot.isValidChannel(channelName)
+                    && ircBot.isMessageEnabled(channelName, TemplateName.IRC_NICK_CHANGE)) {
+                String message = plugin.tokenizer.ircNickChangeTokenizer(user, oldNick, newNick, channelName, ircBot);
+                plugin.broadcastToGame(message, channelName, "irc.message.nickchange");
             }
         }
 

@@ -5,8 +5,9 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Bukkit API Version, change if out dated -->
-        <bukkit.version>1.21.10-R0.1-SNAPSHOT</bukkit.version>
+        <!-- Paper API version -->
+        <paper.version>26.3.build.257-stable</paper.version>
+        <java.release>25</java.release>
         <build.number>SNAPSHOT</build.number>
     </properties>
 
@@ -14,219 +15,56 @@
     <artifactId>PurpleIRC</artifactId>
     <version>1.0-${build.number}</version>
     <name>PurpleIRC-spigot</name>
-    <description>Minecraft IRC integration for CraftBukkit/Spigot servers.</description>
+    <description>Lightweight Herochat to IRC bridge for Paper servers.</description>
     <url>https://www.spigotmc.org/resources/purpleirc.2836/</url>
-
-    <pluginRepositories>
-        <pluginRepository>
-            <id>maven-snapshots</id>
-            <url>https://repository.apache.org/content/repositories/snapshots/</url>
-        </pluginRepository>
-    </pluginRepositories>
 
     <repositories>
         <repository>
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
         </repository>
-
-        <!-- For anything else without its own repo -->
+        <!-- Herochat (cached locally; kept so the cached artifact still resolves) -->
         <repository>
             <id>cnaude-repo</id>
             <url>https://repo.chrisnaude.com/</url>
         </repository>
-      
-        <!-- DiscordSRV -->
+        <!-- Vault API -->
         <repository>
-            <id>Scarsz-Nexus</id>
-            <url>https://nexus.scarsz.me/content/groups/public/</url>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
         </repository>
-      
-        <repository>
-            <id>sonatype-nexus-public</id>
-            <name>SonaType public snapshots and releases repository</name>
-            <url>https://oss.sonatype.org/content/groups/public</url>
-            <releases>
-                <!-- set to true if you wish to fetch releases from this repo too. -->
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-           
+        <!-- PlaceholderAPI -->
         <repository>
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
         </repository>
-      
-        <repository>
-            <id>dynmap</id>
-            <url>https://repo.mikeprimm.com/</url>
-        </repository>
-      
-        <repository>
-            <id>sk89q-repo</id>
-            <url>https://maven.sk89q.com/repo/</url>
-            <releases>
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
     </repositories>
-  
+
     <dependencies>
-      
+        <!-- Paper API (includes Adventure, Guava, Gson, SnakeYAML) -->
         <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-api</artifactId>
-            <version>${bukkit.version}</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-183</artifactId>
-            <version>1.8.3</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-             
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-184</artifactId>
-            <version>1.8.4</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-19</artifactId>
-            <version>1.9</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-194</artifactId>
-            <version>1.9.4</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-110</artifactId>
-            <version>1.10</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-111</artifactId>
-            <version>1.11</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-112</artifactId>
-            <version>1.12</version>
-            <type>jar</type>
-            <scope>provided</scope>
-        </dependency>
-      
-        <dependency>
-            <groupId>org.bukkit</groupId>
-            <artifactId>spigot-113</artifactId>
-            <version>1.13.2</version>
-            <type>jar</type>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>${paper.version}</version>
             <scope>provided</scope>
         </dependency>
 
-        <!-- Adventure API for &#RGB display -->
-        <dependency>
-            <groupId>net.kyori</groupId>
-            <artifactId>adventure-api</artifactId>
-            <version>4.23.0</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>net.kyori</groupId>
-            <artifactId>adventure-text-serializer-legacy</artifactId>
-            <version>4.23.0</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>net.kyori</groupId>
-            <artifactId>adventure-text-serializer-gson</artifactId>
-            <version>4.23.0</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>net.kyori</groupId>
-            <artifactId>adventure-platform-bukkit</artifactId>
-            <version>4.4.0</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>net.kyori</groupId>
-            <artifactId>examination-api</artifactId>
-            <version>1.3.0</version>
-        </dependency>
-
-        <!-- PircBotX -->
+        <!-- PircBotX IRC library (the only library shaded into the jar) -->
         <dependency>
             <groupId>org.pircbotx</groupId>
             <artifactId>pircbotx-unified</artifactId>
             <version>2.2.0</version>
         </dependency>
 
-        <!-- NTheEndAgain -->
+        <!-- Herochat -->
         <dependency>
-            <groupId>com.cnaude.nplugins</groupId>
-            <artifactId>ntheendagain</artifactId>
-            <version>0.6.10-SNAPSHOT</version>
-            <type>jar</type>
+            <groupId>com.dthielke.herochat</groupId>
+            <artifactId>Herochat</artifactId>
+            <version>6.0.1-B34A</version>
+            <scope>provided</scope>
         </dependency>
-      
-        <!-- Essentials -->
-        <dependency>
-            <groupId>com.cnaude.essentialsx</groupId>
-            <artifactId>essentialsx</artifactId>
-            <version>2.0.1</version>
-            <type>jar</type>
-        </dependency>
-             
-        <!-- ReportRTS -->
-        <dependency>
-            <groupId>com.nyancraft.reportrts</groupId>
-            <artifactId>ReportRTS</artifactId>
-            <version>2.0.0-54</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>com.comphenix.protocol</groupId>
-                    <artifactId>ProtocolLib</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>net.milkbowl.net</groupId>
-                    <artifactId>Vault</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.bukkit</groupId>
-                    <artifactId>bukkit</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-      
-        <!-- Vault -->
+
+        <!-- Vault: %GROUP% / %PLAYERPREFIX% tokens (LuckPerms via Vault) -->
         <dependency>
             <groupId>net.milkbowl.vault</groupId>
             <artifactId>VaultAPI</artifactId>
@@ -240,245 +78,12 @@
             </exclusions>
         </dependency>
 
-        <!-- Herochat Pro -->
-        <dependency>
-            <groupId>com.dthielke.herochat</groupId>
-            <artifactId>Herochat</artifactId>
-            <version>6.0.1-B34A</version>
-        </dependency>
-             
-        <!-- VentureChat -->
-        <dependency>
-            <groupId>mineverse.Aust1n46.chat</groupId>
-            <artifactId>VentureChat</artifactId>
-            <version>2.22.8</version>
-        </dependency>
-      
-        <!-- Jobs -->
-        <dependency>
-            <groupId>com.cnaude.jobs</groupId>
-            <artifactId>Jobs</artifactId>
-            <version>2.18.8</version>
-        </dependency>
-      
-        <!-- Jobs -->
-        <dependency>
-            <groupId>com.cnaude.jobs</groupId>
-            <artifactId>JobsOld</artifactId>
-            <version>2.12.0</version>
-        </dependency>
-      
-        <!-- Factions -->
-        <dependency>
-            <groupId>com.cnaude.factions</groupId>
-            <artifactId>Factions</artifactId>
-            <version>2.7.5</version>
-        </dependency>
-      
-        <!-- OreBroadcast -->
-        <dependency>
-            <groupId>com.cnaude.orebroadcast</groupId>
-            <artifactId>OreBroadcast</artifactId>
-            <version>1.2</version>
-        </dependency>
-      
-        <!-- RedditStream -->
-        <dependency>
-            <groupId>com.cnaude.RedditStream</groupId>
-            <artifactId>RedditStream</artifactId>
-            <version>0.2</version>
-        </dependency>
-      
-        <!-- VanishNoPacket -->
-        <dependency>
-            <groupId>com.cnaude.vanishnopacket</groupId>
-            <artifactId>VanishNoPacket</artifactId>
-            <version>3.19.2-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- mcore -->
-        <dependency>
-            <groupId>com.cnaude.mcore</groupId>
-            <artifactId>MassiveCore</artifactId>
-            <version>2.7.5</version>
-        </dependency>
-      
-        <!-- FactionChat -->
-        <dependency>
-            <groupId>nz.co.lolnet.james137137</groupId>
-            <artifactId>factionchat</artifactId>
-            <version>1.9.16</version>
-        </dependency>
-
-        <!-- TitanChat -->
-        <dependency>
-            <groupId>com.cnaude.titanchat</groupId>
-            <artifactId>TitanChat</artifactId>
-            <version>4.1</version>
-        </dependency>
-
-        <!-- mcMMO -->
-        <dependency>
-            <groupId>com.gmail.nossr50.mcMMO</groupId>
-            <artifactId>mcMMO</artifactId>
-            <version>2.1.182-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- Mulitverse-Core -->
-        <dependency>
-            <groupId>org.mvplugins.multiverse</groupId>
-            <artifactId>multiverse-core</artifactId>
-            <version>5.3.3</version>
-        </dependency>
-      
-        <!-- Towny -->
-        <dependency>
-            <groupId>com.cnaude.townychat</groupId>
-            <artifactId>TownyChat</artifactId>
-            <version>0.40</version>
-        </dependency>
-      
-        <!-- Towny -->
-        <dependency>
-            <groupId>com.cnaude.towny</groupId>
-            <artifactId>Towny</artifactId>
-            <version>0.84.0.0</version>
-        </dependency>
-      
-        <!-- ProtocolLib -->
-        <dependency>
-            <groupId>com.comphenix.protocol</groupId>
-            <artifactId>ProtocolLib-API</artifactId>
-            <version>4.0</version>
-        </dependency>
-                      
-        <!-- CleverNotch -->
-        <dependency>
-            <groupId>com.cnaude.clevernotch</groupId>
-            <artifactId>CleverNotch</artifactId>
-            <version>1.1-RELEASE</version>
-        </dependency>
-             
-        <!-- DeathMessages -->
-        <dependency>
-            <groupId>com.cnaude.deathmessages</groupId>
-            <artifactId>DeathMessages</artifactId>
-            <version>2.9.1-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- DeathMessagesPrime -->
-        <dependency>
-            <groupId>com.cnaude.deathmessagesprime</groupId>
-            <artifactId>DeathMessagesPrime</artifactId>
-            <version>1.15</version>
-        </dependency>
-
-        <!-- Shortify -->
-        <dependency>
-            <groupId>com.cnaude.shortify</groupId>
-            <artifactId>Shortify</artifactId>
-            <version>1.8-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- Shortify -->
-        <dependency>
-            <groupId>com.cnaude.shortify</groupId>
-            <artifactId>Shortify-Universal</artifactId>
-            <version>1.7-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- CommandBook -->
-        <dependency>
-            <groupId>com.cnaude.commandbook</groupId>
-            <artifactId>CommandBook</artifactId>
-            <version>2.5-SNAPSHOT</version>
-        </dependency>
-      
-        <!-- DynmapAPI -->
-        <dependency>
-            <groupId>us.dynmap</groupId>
-            <artifactId>dynmap-api</artifactId>
-            <version>2.5</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.bukkit</groupId>
-                    <artifactId>bukkit</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-      
-        <!-- Prism -->
-        <dependency>
-            <groupId>com.cnaude.prism</groupId>
-            <artifactId>Prism</artifactId>
-            <version>2.0.1</version>
-        </dependency>
-      
-        <!-- AdminPrivateChat -->
-        <dependency>
-            <groupId>com.cnaude.adminprivatechat</groupId>
-            <artifactId>AdminPrivateChat</artifactId>
-            <version>2.1</version>
-        </dependency>
-      
-        <!-- SuperVanish -->
-        <dependency>
-            <groupId>com.cnaude.supervanish</groupId>
-            <artifactId>SuperVanish</artifactId>
-            <version>5.9.1</version>
-        </dependency>
-      
-        <!-- SimpleTicketManager -->
-        <dependency>
-            <groupId>com.cnaude.simpleticketmanager</groupId>
-            <artifactId>SimpleTicketManager</artifactId>
-            <version>2.0.3</version>
-        </dependency>
-      
-        <!-- GriefPrevention -->
-        <dependency>
-            <groupId>com.cnaude.griefprevention</groupId>
-            <artifactId>GriefPrevention</artifactId>
-            <version>12.1</version>
-        </dependency>
-      
         <!-- PlaceholderAPI -->
         <dependency>
             <groupId>me.clip</groupId>
             <artifactId>placeholderapi</artifactId>
-            <version>2.10.9</version>
+            <version>2.12.3</version>
             <scope>provided</scope>
-        </dependency>
-      
-        <!-- DiscordSRV -->
-        <dependency>
-            <groupId>com.discordsrv</groupId>
-            <artifactId>discordsrv</artifactId>
-            <version>1.22.0</version>
-            <scope>provided</scope>
-        </dependency>
-      
-        <!-- UltimateChat -->
-        <dependency>
-            <groupId>com.cnaude.uchat</groupId>
-            <artifactId>UltimateChat</artifactId>
-            <version>1.6.8-b502</version>
-            <scope>provided</scope>
-        </dependency>
-      
-        <!-- Testing only -->
-        <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>4.13.2</version>
-            <type>jar</type>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.carrotsearch</groupId>
-            <artifactId>junit-benchmarks</artifactId>
-            <version>0.7.2</version>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -500,20 +105,32 @@
                 </excludes>
             </resource>
         </resources>
-             
+
         <plugins>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
+                <version>3.14.0</version>
                 <configuration>
-                    <source>21</source>
-                    <target>21</target>
+                    <release>${java.release}</release>
                 </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>3.5.3</version>
+                <version>3.6.2</version>
+                <dependencies>
+                    <!-- newer ASM so minimizeJar can read Java 25 class files -->
+                    <dependency>
+                        <groupId>org.ow2.asm</groupId>
+                        <artifactId>asm</artifactId>
+                        <version>9.11.1</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.ow2.asm</groupId>
+                        <artifactId>asm-commons</artifactId>
+                        <version>9.11.1</version>
+                    </dependency>
+                </dependencies>
                 <executions>
                     <execution>
                         <phase>package</phase>
@@ -522,52 +139,30 @@
                         </goals>
                         <configuration>
                             <minimizeJar>true</minimizeJar>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
                             <artifactSet>
                                 <includes>
-                                    <include>org.pircbotx</include>
-                                    <include>org.apache.commons</include>
-                                    <include>com.google.common</include>
-                                    <include>com.google.guava</include>
-                                    <include>net.kyori:*</include>
-                                    <include>commons-io</include>
+                                    <include>org.pircbotx:pircbotx-unified</include>
                                 </includes>
                             </artifactSet>
                             <filters>
+                                <filter>
+                                    <artifact>org.pircbotx:pircbotx-unified</artifact>
+                                    <excludes>
+                                        <!-- Guava is provided by Paper -->
+                                        <exclude>com/google/**</exclude>
+                                        <exclude>META-INF/maven/**</exclude>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
                             </filters>
                         </configuration>
                     </execution>
                 </executions>
             </plugin>
-          
-            <plugin>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <configuration>
-                            <target>
-                                <copy file="../${project.name}/target/PurpleIRC-${project.version}.jar" tofile="../${project.name}/target/PurpleIRC.jar"/>
-                            </target>
-                        </configuration>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-          
         </plugins>
+        <finalName>PurpleIRC</finalName>
     </build>
-
-    <distributionManagement>
-        <repository>
-            <id>stage-repo</id>
-            <url>file://${basedir}/../repo/releases</url>
-        </repository>
-        <snapshotRepository>
-            <id>stage-repo-stapshots</id>
-            <url>file://${basedir}/../repo/snapshots</url>
-        </snapshotRepository>
-    </distributionManagement>
 </project>

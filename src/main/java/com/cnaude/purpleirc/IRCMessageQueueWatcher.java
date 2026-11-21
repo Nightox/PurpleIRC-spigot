@@ -16,27 +16,30 @@
  */
 package com.cnaude.purpleirc;
 
-import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.pircbotx.Channel;
 import org.pircbotx.User;
 
 /**
+ * Outgoing IRC message queue. A single daemon thread blocks on the queue, so
+ * it costs nothing while idle (no polling). PircBotX applies the configured
+ * message-delay itself.
  *
- * @author Chris Naude Poll the command queue and dispatch to Bukkit
+ * @author Chris Naude
  */
 public class IRCMessageQueueWatcher {
 
+    private static final Pattern CLEAN = Pattern.compile("^[\\r\\n]|[\\r\\n]$");
+    private static final Pattern SPLIT = Pattern.compile("\\r?\\n");
+
     private final PurpleIRC plugin;
     private final PurpleBot ircBot;
-    private final Timer timer;
-    private final BlockingQueue<IRCMessage> queue = new LinkedBlockingQueue<>();
-    private final String REGEX_CLEAN = "^[\\r\\n]|[\\r\\n]$";
-    private final String REGEX_CRLF = "\\r\\n";
-    private final String LF = "\\n";
+    private final BlockingQueue<IRCMessage> queue = new LinkedBlockingQueue<>(1000);
+    private final Thread worker;
+    private volatile boolean running = true;
 
     /**
      *
@@ -46,79 +49,59 @@ public class IRCMessageQueueWatcher {
     public IRCMessageQueueWatcher(final PurpleBot ircBot, final PurpleIRC plugin) {
         this.plugin = plugin;
         this.ircBot = ircBot;
-        this.timer = new Timer();
-        startWatcher();
+        this.worker = new Thread(this::run, "PurpleIRC-Sender-" + ircBot.getFileName());
+        this.worker.setDaemon(true);
+        this.worker.start();
     }
 
-    private void startWatcher() {
-        timer.schedule(new TimerTask() {
-            @Override
-            public void run() {
-                queueAndSend();
-            }
-
-        }, 0, 5);
-    }
-
-    private void queueAndSend() {
-        IRCMessage ircMessage = queue.poll();
-        if (ircMessage != null) {
-            plugin.logDebug("[" + queue.size() + "]: queueAndSend message detected");
-            for (String s : cleanupAndSplitMessage(ircMessage.message)) {
-                switch (ircMessage.type) {
-                    case MESSAGE:
-                        blockingIRCMessage(ircMessage.target, s);
-                        break;
-                    case CTCP:
-                        blockingCTCPMessage(ircMessage.target, s);
-                        break;
-                    case NOTICE:
-                        blockingNoticeMessage(ircMessage.target, s);
-                }
+    private void run() {
+        while (running) {
+            try {
+                IRCMessage ircMessage = queue.take();
+                send(ircMessage);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception ex) {
+                plugin.logDebug("IRC send failed: " + ex.getMessage());
             }
         }
     }
 
-    private void blockingIRCMessage(final String target, final String message) {
-        if (!ircBot.isConnected() || message.isEmpty()) {
+    private void send(IRCMessage ircMessage) {
+        if (!ircBot.isConnected() || ircBot.bot == null) {
             return;
         }
-        plugin.logDebug("[blockingIRCMessage] About to send IRC message to " + target + ": " + message);
-        ircBot.bot.sendIRC().message(target, message);
-        plugin.logDebug("[blockingIRCMessage] Message sent to " + target + ": " + message);
-    }
-
-    private void blockingCTCPMessage(final String target, final String message) {
-        if (!ircBot.isConnected() || message.isEmpty()) {
-            return;
+        for (String s : cleanupAndSplitMessage(ircMessage.message)) {
+            if (s.isEmpty()) {
+                continue;
+            }
+            switch (ircMessage.type) {
+                case MESSAGE:
+                    ircBot.bot.sendIRC().message(ircMessage.target, s);
+                    break;
+                case CTCP:
+                    ircBot.bot.sendIRC().ctcpResponse(ircMessage.target, s);
+                    break;
+                case NOTICE:
+                    ircBot.bot.sendIRC().notice(ircMessage.target, s);
+                    break;
+            }
         }
-        plugin.logDebug("[blockingCTCPMessage] About to send IRC message to " + target + ": " + message);
-        ircBot.bot.sendIRC().ctcpResponse(target, message);
-        plugin.logDebug("[blockingCTCPMessage] Message sent to " + target + ": " + message);
-    }
-
-    private void blockingNoticeMessage(final String target, final String message) {
-        if (!ircBot.isConnected() || message.isEmpty()) {
-            return;
-        }
-        plugin.logDebug("[blockingNoticeMessage] About to send IRC notice to " + target + ": " + message);
-        ircBot.bot.sendIRC().notice(target, message);
-        plugin.logDebug("[blockingNoticeMessage] Notice sent to " + target + ": " + message);
     }
 
     private String pingFix(String message) {
         try {
+            String lower = message.toLowerCase();
             for (Channel channel : ircBot.bot.getUserBot().getChannels()) {
                 for (User user : channel.getUsers()) {
-                    if (user.getNick().equalsIgnoreCase(ircBot.botNick)) {
+                    String nick = user.getNick();
+                    if (nick.equalsIgnoreCase(ircBot.botNick) || !lower.contains(nick.toLowerCase())) {
                         continue;
                     }
-                    if (message.toLowerCase().contains(user.getNick().toLowerCase())) {
-                        message = message.replaceAll(
-                                "(?i)" + user.getNick(),
-                                Matcher.quoteReplacement(plugin.tokenizer.addZeroWidthSpace(user.getNick()))
-                        );
-                    }
+                    message = message.replaceAll("(?i)" + Pattern.quote(nick),
+                            Matcher.quoteReplacement(plugin.tokenizer.addZeroWidthSpace(nick)));
+                    lower = message.toLowerCase();
                 }
             }
         } catch (Exception ex) {
@@ -131,18 +114,18 @@ public class IRCMessageQueueWatcher {
         if (ircBot.pingFixFull) {
             message = pingFix(message);
         }
-        return message.replaceAll(REGEX_CLEAN, "").replaceAll(REGEX_CRLF, "\n").split(LF);
+        return SPLIT.split(CLEAN.matcher(message).replaceAll(""));
     }
 
     public void cancel() {
-        timer.cancel();
+        running = false;
+        worker.interrupt();
+        queue.clear();
     }
 
     public String clearQueue() {
         int size = queue.size();
-        if (!queue.isEmpty()) {
-            queue.clear();
-        }
+        queue.clear();
         return "Elements removed from message queue: " + size;
     }
 
@@ -151,7 +134,9 @@ public class IRCMessageQueueWatcher {
      * @param ircMessage
      */
     public void add(IRCMessage ircMessage) {
-        queue.offer(ircMessage);
+        if (!queue.offer(ircMessage)) {
+            plugin.logDebug("IRC message queue full, dropping message to " + ircMessage.target);
+        }
     }
 
 }

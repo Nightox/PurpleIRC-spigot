@@ -16,7 +16,6 @@
  */
 package com.cnaude.purpleirc;
 
-import com.cnaude.purpleirc.Events.VentureChatEvent;
 import com.cnaude.purpleirc.IRCListeners.ActionListener;
 import com.cnaude.purpleirc.IRCListeners.AwayListener;
 import com.cnaude.purpleirc.IRCListeners.ConnectListener;
@@ -42,12 +41,6 @@ import com.cnaude.purpleirc.Utilities.CaseInsensitiveMap;
 import com.cnaude.purpleirc.Utilities.FileHelpers;
 import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableSortedSet;
-import com.massivecraft.factions.entity.Faction;
-import com.massivecraft.factions.entity.MPlayer;
-import com.nyancraft.reportrts.data.Ticket;
-import com.titankingdoms.dev.titanchat.core.participant.Participant;
-import github.scarsz.discordsrv.dependencies.jda.api.entities.Message.Attachment;
-import java.awt.Color;
 import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -59,25 +52,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
-import me.botsko.prism.actionlibs.QueryParameters;
-import me.botsko.prism.events.BlockStateChange;
-import org.bukkit.Achievement;
 import org.bukkit.ChatColor;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.advancement.Advancement;
-import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.pircbotx.Channel;
 import org.pircbotx.Configuration;
 import org.pircbotx.PircBotX;
@@ -206,8 +185,6 @@ public final class PurpleBot {
     String version;
     String finger;
     private int reconnectCount;
-    private final ReadWriteLock rwl;
-    private final Lock wl;
     public String sslInfo = "";
     public List<String> actionCommands;
     public List<String> ciphers;
@@ -216,11 +193,6 @@ public final class PurpleBot {
     public CaseInsensitiveMap<String> linkRequests;
     public CaseInsensitiveMap<Collection<String>> remotePlayers;
     public CaseInsensitiveMap<CaseInsensitiveMap<String>> remoteServerInfo;
-    private final List<LogTailer> tailers;
-    private boolean tailerEnabled;
-    private final List<String> tailerFiles;
-    private String tailerRecipient;
-    private boolean tailerCtcp;
     private CommandSender zncSender;
     public boolean joinOnKick;
     /**
@@ -234,8 +206,6 @@ public final class PurpleBot {
      * @param plugin the PurpleIRC plugin
      */
     public PurpleBot(File file, PurpleIRC plugin) {
-        this.rwl = new ReentrantReadWriteLock();
-        this.wl = rwl.writeLock();
         this.fileName = file.getName();
         this.altNicks = new ArrayList<>();
         this.connected = false;
@@ -298,8 +268,6 @@ public final class PurpleBot {
         this.remotePlayers = new CaseInsensitiveMap<>();
         this.remoteServerInfo = new CaseInsensitiveMap<>();
         this.ircPrivateMsgMap = new CaseInsensitiveMap<>();
-        this.tailers = new ArrayList<>();
-        this.tailerFiles = new ArrayList<>();
         this.zncSender = plugin.getServer().getConsoleSender();
         config = new YamlConfiguration();
         goodBot = loadConfig();
@@ -328,11 +296,6 @@ public final class PurpleBot {
     }
 
     public void buildBot(boolean reload) {
-        if (!tailers.isEmpty()) {
-            for (LogTailer tailer : tailers) {
-                tailer.stopTailer();
-            }
-        }
         Configuration.Builder configBuilder = new Configuration.Builder()
                 .setCapEnabled(sasl)
                 .setName(botNick)
@@ -417,23 +380,6 @@ public final class PurpleBot {
             plugin.logInfo("Auto-connect is disabled. To connect: /irc connect " + bot.getNick());
         }
         plugin.logDebug("Max line length: " + configBuilder.getMaxLineLength());
-        if (tailerEnabled && !tailerFiles.isEmpty() && !tailerRecipient.isEmpty()) {
-            for (String tailerFile : tailerFiles) {
-                LogTailer tailer = new LogTailer(this, plugin, tailerRecipient, tailerCtcp, tailerFile);
-                tailers.add(tailer);
-            }
-        }
-    }
-
-    protected void stopTailers() {
-        if (!tailers.isEmpty()) {
-            for (LogTailer tailer : tailers) {
-                if (tailer != null) {
-                    tailer.stopTailer();
-                }
-            }
-            tailers.clear();
-        }
     }
 
     private void addListeners() {
@@ -586,19 +532,16 @@ public final class PurpleBot {
     }
 
     public void asyncIRCMessage(final String target, final String message) {
-        plugin.logDebug("Entering aysncIRCMessage");
         IRCMessage ircMessage = new IRCMessage(target, plugin.colorConverter.gameColorsToIrc(message), MESSAGE);
         messageQueue.add(ircMessage);
     }
 
     public void asyncCTCPMessage(final String target, final String message) {
-        plugin.logDebug("Entering asyncCTCPMessage");
         IRCMessage ircMessage = new IRCMessage(target, plugin.colorConverter.gameColorsToIrc(message), CTCP);
         messageQueue.add(ircMessage);
     }
 
     public void asyncNoticeMessage(final String target, final String message) {
-        plugin.logDebug("Entering asyncNoticeMessage");
         IRCMessage ircMessage = new IRCMessage(target, plugin.colorConverter.gameColorsToIrc(message), NOTICE);
         messageQueue.add(ircMessage);
     }
@@ -868,20 +811,6 @@ public final class PurpleBot {
             channelCmdNotifyMode = config.getString("command-notify.mode", "msg");
             plugin.logDebug(" channelCmdNotifyMode => " + channelCmdNotifyMode);
 
-            botLinkingEnabled = config.getBoolean("bot-linking-enabled", false);
-            plugin.logDebug(" BotLinkingEnabled => " + botLinkingEnabled);
-            if (config.contains("bot-links") && botLinkingEnabled) {
-                for (String t : config.getConfigurationSection("bot-links").getKeys(false)) {
-                    if (!t.startsWith("MemorySection")) {
-                        botLinks.put(t, config.getString("bot-links." + t, ""));
-                        plugin.logDebug("Bot-Link: " + t + " => " + botLinks.get(t));
-                    }
-                }
-                for (String s : botLinks.keySet()) {
-                    remotePlayers.put(s, new ArrayList<String>());
-                    remoteServerInfo.put(s, new CaseInsensitiveMap<String>());
-                }
-            }
 
             for (String s : config.getStringList("custom-prefixes")) {
                 String pair[] = s.split(" ", 2);
@@ -915,27 +844,9 @@ public final class PurpleBot {
                 plugin.logInfo(" No command recipients defined.");
             }
 
-            // load tailer settings
-            tailerEnabled = config.getBoolean("file-tailer.enabled", false);
 
             joinOnKick = config.getBoolean("join-on-kick", true);
 
-            String tailerFile = config.getString("file-tailer.file", "server.log");
-            if (!tailerFiles.contains(tailerFile)) {
-                tailerFiles.add(tailerFile);
-                plugin.logDebug(" Tailer File => " + tailerFile);
-            }
-            for (String f : config.getStringList("file-tailer.extra_files")) {
-                if (!tailerFiles.contains(f)) {
-                    tailerFiles.add(f);
-                }
-                plugin.logDebug(" Tailer File => " + f);
-            }
-            if (tailerFiles.isEmpty()) {
-                plugin.logInfo(" No command recipients defined.");
-            }
-            tailerRecipient = config.getString("file-tailer.recipient", "");
-            tailerCtcp = config.getBoolean("file-tailer.ctcp", false);
 
             // build command notify ignore list
             for (String command : config.getStringList("command-notify.ignore")) {
@@ -948,16 +859,6 @@ public final class PurpleBot {
                 plugin.logInfo(" No command-notify ignores defined.");
             }
 
-            // build tailer filter list
-            for (String re : config.getStringList("file-tailer.excludes")) {
-                if (!tailerFilters.contains(re)) {
-                    tailerFilters.add(re);
-                }
-                plugin.logDebug("Filtered from tailer => " + re);
-            }
-            if (tailerFilters.isEmpty()) {
-                plugin.logInfo("Tailer filter list is empty!");
-            }
 
             if (config.getConfigurationSection("channels") == null) {
                 plugin.logError("No channels found!");
@@ -1096,7 +997,7 @@ public final class PurpleBot {
                     }
 
                     // build valid chat list
-                    Collection<String> c = new ArrayList<>();
+                    Collection<String> c = new java.util.LinkedHashSet<>();
                     for (String validChat : config.getStringList("channels." + enChannelName + ".enabled-messages")) {
                         if (!c.contains(validChat)) {
                             c.add(validChat);
@@ -1307,76 +1208,7 @@ public final class PurpleBot {
                 validWorld = true;
             }
         }
-        plugin.logDebug("[isPlayerInValidWorld] [p: " + player.getName() + "] [w: " + worldName + "] [b: " + validWorld + "]");
         return validWorld;
-    }
-
-    /**
-     * Called from normal game chat listener
-     *
-     * @param event
-     */
-    public void gameChat(AsyncPlayerChatEvent event) {
-        Player player = event.getPlayer();
-        String message = event.getMessage();
-        if (!this.isConnected()) {
-            return;
-        }
-        if (plugin.isMuted(player)) {
-            return;
-        }
-        if (floodChecker.isSpam(player)) {
-            sendFloodWarning(player);
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isPlayerInValidWorld(player, channelName)) {
-                if (plugin.fcHook != null) {
-                    String playerChatMode;
-                    String playerFactionName;
-                    try {
-                        playerChatMode = plugin.fcHook.getChatMode(player);
-                    } catch (IllegalAccessError ex) {
-                        plugin.logDebug("FC Error: " + ex.getMessage());
-                        playerChatMode = "public";
-                    }
-                    try {
-                        playerFactionName = plugin.fcHook.getFactionName(player);
-                    } catch (IllegalAccessError ex) {
-                        plugin.logDebug("FC Error: " + ex.getMessage());
-                        playerFactionName = "unknown";
-                    }
-
-                    String chatName = "faction-" + playerChatMode.toLowerCase() + "-chat";
-                    plugin.logDebug("Faction [Player: " + player.getName()
-                            + "] [Tag: " + playerFactionName + "] [Mode: "
-                            + playerChatMode + "]");
-                    if (factionTagFilters.get(channelName).contains(playerFactionName)) {
-                        plugin.logDebug("Filtered out message due to tag filter.");
-                    } else {
-                        if (enabledMessages.get(channelName)
-                                .contains(chatName)) {
-                            asyncIRCMessage(channelName, plugin.tokenizer
-                                    .chatFactionTokenizer(player, botNick, message,
-                                            playerFactionName, playerChatMode));
-                        } else {
-                            plugin.logDebug("Player " + player.getName() + " is in chat mode \""
-                                    + playerChatMode + "\" but \"" + chatName + "\" is disabled.");
-                        }
-                    }
-                } else {
-                    plugin.logDebug("No Factions");
-                }
-                if (plugin.ventureChatEnabled) {
-                    plugin.logDebug("Calling VentureChatEvent: " + event.getMessage());
-                    plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(new VentureChatEvent(event, this, channelName)));
-                }
-                if (isMessageEnabled(channelName, TemplateName.GAME_CHAT)) {
-                    asyncIRCMessage(channelName, plugin.tokenizer
-                            .gameChatToIRCTokenizer(player, plugin.getMessageTemplate(botNick, channelName, TemplateName.GAME_CHAT), message));
-                }
-            }
-        }
     }
 
     public void sendFloodWarning(Player player) {
@@ -1386,75 +1218,6 @@ public final class PurpleBot {
             player.sendMessage(message);
         }
     }
-
-    /**
-     * Called from TitanChat listener
-     *
-     * @param participant
-     * @param tChannel
-     * @param tColor
-     * @param message
-     */
-    public void titanChat(Participant participant, String tChannel, String tColor, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        Player player = plugin.getServer().getPlayer(participant.getName());
-        if (floodChecker.isSpam(player)) {
-            sendFloodWarning(player);
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (!isPlayerInValidWorld(player, channelName)) {
-                continue;
-            }
-            plugin.logDebug("TC Channel: " + tChannel);
-            if (isMessageEnabled(channelName, "titan-" + tChannel + "-chat")
-                    || isMessageEnabled(channelName, "titan-chat")) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .titanChatTokenizer(player, tChannel, tColor, message,
-                                plugin.getMessageTemplate(botNick, channelName, TemplateName.TITAN_CHAT)));
-            } else {
-                plugin.logDebug("Player " + player.getName() + " is in \""
-                        + tChannel + "\" but titan-" + tChannel + "-chat is disabled.");
-            }
-        }
-    }
-
-    /**
-     * Called from UltimateChat listener
-     *
-     * @param sender
-     * @param uChannel
-     * @param uColor
-     * @param message
-     */
-    public void ultimateChat(CommandSender sender, String uChannel, String uColor, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        Player player = plugin.getServer().getPlayer(sender.getName());
-        if (floodChecker.isSpam(player)) {
-            sendFloodWarning(player);
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (!isPlayerInValidWorld(player, channelName)) {
-                continue;
-            }
-            plugin.logDebug("UC Channel: " + uChannel);
-            if (isMessageEnabled(channelName, "ultimatechat-" + uChannel + "-chat")
-                    || isMessageEnabled(channelName, TemplateName.ULTIMATE_CHAT)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .ultimateChatTokenizer(player, uChannel, uColor, message,
-                                plugin.getMessageTemplate(botNick, channelName, TemplateName.ULTIMATE_CHAT)));
-            } else {
-                plugin.logDebug("Player " + player.getName() + " is in \""
-                        + uChannel + "\" but ultimatechat-" + uChannel + "-chat is disabled.");
-            }
-        }
-    }
-
     // Called from /irc send
     /**
      *
@@ -1472,157 +1235,6 @@ public final class PurpleBot {
                             .getMessageTemplate(botNick, channelName, TemplateName.GAME_SEND), message));
         }
     }
-
-    // Called from CleverEvent
-    /**
-     *
-     * @param cleverBotName
-     * @param message
-     */
-    public void cleverChat(String cleverBotName, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, "clever-chat")) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(cleverBotName, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.CLEVER_SEND), message));
-            }
-        }
-    }
-
-    // Called from AdminChatEvent
-    /**
-     *
-     * @param name
-     * @param message
-     * @param world
-     */
-    public void adminChat(String name, String message, String world) {
-        if (!this.isConnected() || world.isEmpty()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_ADMIN_CHAT)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(name, plugin.getMessageTemplate(botNick, channelName, TemplateName.GAME_ADMIN_CHAT), message)
-                        .replace("%WORLD%", world)
-                );
-            }
-        }
-    }
-
-    /**
-     * Called from Discord ProcessChatEvent
-     *
-     * @param username
-     * @param nickname
-     * @param discordChannel
-     * @param color
-     * @param effectiveName
-     * @param message
-     * @param attachments
-     */
-    public void discordChat(
-            String username,
-            String nickname,
-            String effectiveName,
-            Color color,
-            String discordChannel,
-            String message,
-            List<Attachment> attachments) {
-        if (!this.isConnected()) {
-            return;
-        }
-        List<String> aList = new ArrayList<>();
-        for (Attachment a : attachments) {
-            aList.add(a.getUrl());
-        }
-        String attUrls = String.join(", ", aList);
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.DISCORD_CHAT) || isMessageEnabled(channelName, "discord-" + discordChannel + "-chat")) {
-                String template = plugin.getMessageTemplate(botNick, channelName, TemplateName.DISCORD_CHAT);
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .discordChatToIRCTokenizer(template, username, nickname, effectiveName, color, discordChannel, message, attUrls)
-                );
-            }
-        }
-    }
-
-    /**
-     * Called from SimpleTicketEvent
-     *
-     * @param uuid
-     * @param ticket
-     * @param botNick
-     * @param messageType
-     */
-    public void simpleTicketNotify(UUID uuid,
-            uk.co.joshuawoolley.simpleticketmanager.ticketsystem.Ticket ticket,
-            String botNick, String messageType) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, messageType)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .simpleTicketTokenizer(uuid, plugin
-                                .getMessageTemplate(botNick, channelName, messageType), ticket));
-            }
-        }
-    }
-
-    /**
-     * Called from ReportRTS event
-     *
-     * @param pName
-     * @param ticket
-     * @param botNick
-     * @param messageType
-     */
-    public void reportRTSNotify(String pName, Ticket ticket, String botNick, String messageType) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, messageType)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .reportRTSTokenizer(pName, plugin
-                                .getMessageTemplate(botNick, channelName, messageType), ticket));
-            }
-        }
-    }
-
-    public void reportRTSNotify(CommandSender sender, String message, String botNick, String messageType) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, messageType)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .reportRTSTokenizer(sender, message, plugin.getMessageTemplate(botNick, channelName, messageType)));
-            }
-        }
-    }
-
-    public void nTheEndNotify(String messages[], String botNick, String messageType) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String message : messages) {
-            for (String channelName : botChannels) {
-                if (isMessageEnabled(channelName, messageType)) {
-                    asyncIRCMessage(
-                            channelName,
-                            plugin.tokenizer.gameChatToIRCTokenizer(
-                                    plugin.getMessageTemplate(botNick, channelName, messageType),
-                                    message));
-                }
-            }
-        }
-    }
-
     /**
      *
      * @param channelName
@@ -1638,144 +1250,6 @@ public final class PurpleBot {
                             .getMessageTemplate(botNick, channelName, TemplateName.GAME_SEND)));
         }
     }
-
-    /**
-     *
-     * @param message
-     */
-    public void consoleChat(String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.CONSOLE_CHAT)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.CONSOLE_CHAT),
-                                ChatColor.translateAlternateColorCodes('&', message)));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     */
-    public void gameBroadcast(Player player, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        if (floodChecker.isSpam(player)) {
-            sendFloodWarning(player);
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.BROADCAST_MESSAGE)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.BROADCAST_MESSAGE),
-                                ChatColor.translateAlternateColorCodes('&', message)));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     */
-    public void essHelpOp(Player player, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.ESS_HELPOP)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.ESS_HELPOP),
-                                ChatColor.translateAlternateColorCodes('&', message)));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param blockName
-     * @param oreName
-     * @param vein
-     * @param oreColor
-     * @param loc
-     */
-    public void gameOreBroadcast(Player player, String blockName, String oreName, ChatColor oreColor, Set<Block> vein, Location loc) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.ORE_BROADCAST)) {
-                asyncIRCMessage(channelName, plugin.tokenizer.oreBroadcastTokenizer(player, botNick, blockName, oreName, oreColor, vein, loc));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param name
-     * @param message
-     * @param source
-     */
-    public void dynmapWebChat(String source, String name, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            plugin.logDebug("dynmapWebChat: " + channelName);
-            if (isMessageEnabled(channelName, TemplateName.DYNMAP_WEB_CHAT)) {
-                plugin.logDebug("dynmapWebChat: sending message");
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .dynmapWebChatToIRCTokenizer(source, name, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.DYNMAP_WEB_CHAT),
-                                ChatColor.translateAlternateColorCodes('&', message)));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param message
-     */
-    public void consoleBroadcast(String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.BROADCAST_CONSOLE_MESSAGE)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.BROADCAST_CONSOLE_MESSAGE),
-                                ChatColor.translateAlternateColorCodes('&', message)));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param message
-     */
-    public void redditStreamBroadcast(String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.REDDIT_MESSAGES)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.REDDIT_MESSAGES), message));
-            }
-        }
-    }
-
     /**
      *
      * @param player
@@ -1810,193 +1284,19 @@ public final class PurpleBot {
      * @param player
      * @param message
      */
-    public void gameQuit(Player player, String message) {
+    public void gameQuit(Player player, String message, boolean vanished) {
         if (!this.isConnected()) {
             return;
         }
         for (String channelName : botChannels) {
-            if (hideQuitWhenVanished.get(channelName)) {
-                if (plugin.vanishHook.isVanished(player)) {
-                    continue;
-                }
+            if (vanished && hideQuitWhenVanished.get(channelName)) {
+                continue;
             }
             if (isMessageEnabled(channelName, TemplateName.GAME_QUIT)
                     && isPlayerInValidWorld(player, channelName)) {
                 asyncIRCMessage(channelName, plugin.tokenizer
                         .gameChatToIRCTokenizer(this, channelName, player, plugin
                                 .getMessageTemplate(botNick, channelName, TemplateName.GAME_QUIT), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     */
-    public void gameFakeJoin(Player player, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.FAKE_JOIN)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(this, channelName, player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.FAKE_JOIN), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     */
-    public void gameFakeQuit(Player player, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.FAKE_QUIT)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(this, channelName, player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.FAKE_QUIT), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param advancement
-     */
-    public void gameAdvancement(Player player, Advancement advancement) {
-        if (!this.isConnected() || advancement == null || player == null) {
-            return;
-        }
-        String message = Joiner.on(" ").join(advancement.getCriteria());
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_ADVANCEMENT)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.GAME_ADVANCEMENT), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param achievement
-     */
-    public void gameAchievement(Player player, Achievement achievement) {
-        if (!this.isConnected() || achievement == null || player == null) {
-            return;
-        }
-        String message = achievement.toString();
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_ACHIEVEMENT)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.GAME_ACHIEVEMENT), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param gameMode
-     */
-    public void gameModeChange(Player player, GameMode gameMode) {
-        if (!this.isConnected()) {
-            return;
-        }
-        String message = gameMode.toString();
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_MODE)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.GAME_MODE), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     * @param reason
-     */
-    public void gameKick(Player player, String message, String reason) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_KICK)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameKickTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.GAME_KICK), message, reason));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     */
-    public void gameAction(Player player, String message) {
-        if (!this.isConnected()) {
-            return;
-        }
-        if (plugin.isMuted(player)) {
-            return;
-        }
-        if (floodChecker.isSpam(player)) {
-            sendFloodWarning(player);
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_ACTION)
-                    && isPlayerInValidWorld(player, channelName)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .gameChatToIRCTokenizer(player, plugin
-                                .getMessageTemplate(botNick, channelName, TemplateName.GAME_ACTION), message));
-            }
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @param message
-     * @param templateName
-     */
-    public void gameDeath(Player player, String message, String templateName) {
-        if (!this.isConnected()) {
-            return;
-        }
-        if (player == null || message == null) {
-            return;
-        }
-        if (message.isEmpty()) {
-            plugin.logDebug("gameDeath: blank death message for " + player.getDisplayName());
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, templateName)) {
-                if (isPlayerInValidWorld(player, channelName)) {
-                    asyncIRCMessage(channelName, plugin.tokenizer
-                            .gameChatToIRCTokenizer(player, plugin
-                                    .getMessageTemplate(botNick, channelName, templateName), message));
-                }
             }
         }
     }
@@ -2037,17 +1337,6 @@ public final class PurpleBot {
             }
         }
         return channel;
-    }
-
-    /**
-     *
-     * @param bot2
-     * @param code
-     */
-    public void setBotLink(String bot2, String code) {
-        plugin.logInfo("Saving bot-link: " + bot2);
-        botLinks.put(bot2, code);
-        saveConfig("bot-links", botLinks);
     }
 
     /**
@@ -2412,8 +1701,20 @@ public final class PurpleBot {
 
     }
 
+    /**
+     * Disconnect and stop all background work of this bot (unload/disable).
+     */
+    public void shutdown() {
+        autoConnect = false;
+        if (nickWatcher != null) {
+            nickWatcher.cancel();
+        }
+        quit();
+        messageQueue.cancel();
+    }
+
     public void quit() {
-        if (this.isConnected()) {
+        if (bot != null && this.isConnected()) {
             plugin.logDebug("Q: " + quitMessage);
             if (quitMessage.isEmpty()) {
                 bot.sendIRC().quitServer();
@@ -2560,58 +1861,6 @@ public final class PurpleBot {
             if (isValidChannel(channel.getName())) {
                 sendUserList(sender, channel);
             }
-        }
-    }
-
-    /**
-     *
-     */
-    public void updateNickList() {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (Channel channel : this.getChannels()) {
-            this.updateNickList(channel);
-        }
-    }
-
-    /**
-     *
-     * @param channel
-     */
-    public void updateNickList(Channel channel) {
-        if (!this.isConnected()) {
-            return;
-        }
-        // Build current list of names in channel
-        ArrayList<String> users = new ArrayList<>();
-        for (User user : channel.getUsers()) {
-            //plugin.logDebug("N: " + user.getNick());
-            users.add(user.getNick());
-        }
-        try {
-            wl.tryLock(10, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ex) {
-            plugin.logDebug("Lock Error: " + ex.getMessage());
-            return;
-        }
-        try {
-            String channelName = channel.getName();
-            if (channelNicks.containsKey(channelName)) {
-                for (String name : channelNicks.get(channelName)) {
-                    //plugin.logDebug("O: " + name);
-                    if (!users.contains(name)) {
-                        plugin.logDebug("Removing " + name + " from list.");
-                        if (plugin.netPackets != null) {
-                            plugin.netPackets.remFromTabList(name);
-                        }
-                    }
-                }
-                channelNicks.remove(channelName);
-            }
-            channelNicks.put(channelName, users);
-        } finally {
-            wl.unlock();
         }
     }
 
@@ -2808,81 +2057,6 @@ public final class PurpleBot {
         }
 
         /*
-         Send messages to Dynmap if enabled
-         */
-        if (plugin.dynmapHook != null) {
-            plugin.logDebug("Checking if " + TemplateName.IRC_DYNMAP_WEB_CHAT + " is enabled ...");
-            if (enabledMessages.get(channelName).contains(TemplateName.IRC_DYNMAP_WEB_CHAT)) {
-                plugin.logDebug("Yes, " + TemplateName.IRC_DYNMAP_WEB_CHAT + " is enabled...");
-                plugin.logDebug("broadcastChat [DW]: " + message);
-                String template = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_DYNMAP_WEB_CHAT);
-                String rawDWMessage = filterMessage(
-                        plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, template, message), channelName);
-                String nickTmpl = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_DYNMAP_NICK);
-                String rawNick = nickTmpl.replace("%NICK%", user.getNick());
-                plugin.dynmapHook.sendMessage(rawNick, rawDWMessage);
-                messageSent = true;
-            } else {
-                plugin.logDebug("Nope, " + TemplateName.IRC_DYNMAP_WEB_CHAT + " is NOT enabled...");
-            }
-        }
-
-        /*
-         Send messages to TownyChat if enabled
-         */
-        if (plugin.tcHook != null) {
-            if (isMessageEnabled(channelName, TemplateName.IRC_TOWNY_CHAT)) {
-                if (townyChannel.containsKey(channelName)) {
-                    String tChannel = townyChannel.get(channelName);
-                    if (!tChannel.isEmpty()) {
-                        String tmpl = plugin.getIrcTownyChatTemplate(botNick, tChannel);
-                        plugin.logDebug("broadcastChat [TC]: " + tChannel + ": " + tmpl);
-                        String rawTCMessage = filterMessage(
-                                plugin.tokenizer.ircChatToTownyChatTokenizer(this, user, channel, tmpl, message, tChannel), channelName);
-                        plugin.tcHook.sendMessage(tChannel, rawTCMessage);
-                        messageSent = true;
-                    }
-                }
-            }
-        }
-
-        /*
-         Send messages to mcMMO if enabled
-         */
-        if (plugin.mcMMOChatHook != null) {
-            /*
-             Send to mcMMMO admin channel if enabled
-             */
-            if (isMessageEnabled(channelName, TemplateName.IRC_MCMMO_ADMIN_CHAT)) {
-                String tmpl = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_MCMMO_ADMIN_CHAT);
-                plugin.logDebug("broadcastChat [mcMMO:admin]: " + message);
-                String rawMcMMOMessage = filterMessage(
-                        plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, tmpl, message), channelName);
-                plugin.mcMMOChatHook.sendAdminMessage(user.getNick(), rawMcMMOMessage);
-                messageSent = true;
-
-            }
-            /*
-             Send to specific mcMMMO party channel if enabled
-             */
-            for (String em : getEnabledMessages(channel.getName())) {
-                if (em.startsWith("irc-mcmmo-party-") && em.endsWith("-chat")) {
-                    if (isMessageEnabled(channelName, em)) {
-                        String party = em.replace("irc-mcmmo-party-", "").replace("-chat", "");
-                        if (!party.isEmpty()) {
-                            String tmpl = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_MCMMO_PARTY_CHAT);
-                            plugin.logDebug("broadcastChat [mcMMO:party]: " + party + " : " + message);
-                            String rawMcMMOMessage = filterMessage(
-                                    plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, tmpl, message), channelName);
-                            plugin.mcMMOChatHook.sendPartyMessage(user.getNick(), party, rawMcMMOMessage);
-                            messageSent = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        /*
          Send messages to players if enabled
          */
         if (isMessageEnabled(channelName, TemplateName.IRC_CHAT) || override) {
@@ -2930,70 +2104,6 @@ public final class PurpleBot {
                         }
                     }
                 }
-            }
-        }
-
-        /*
-         Send messages to VentureChat if enabled
-         */
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_CHAT) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getIrcVentureChatTemplate(botNick, vcChannel);
-            plugin.logDebug("broadcastChat [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = filterMessage(
-                    plugin.tokenizer.ircChatToVentureChatTokenizer(this, user, channel, vcTemplate, message, vcChannel), channelName);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                messageSent = true;
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
-        }
-
-        /*
-         Send messages to Essentials if enabled
-         */
-        if (plugin.isPluginEnabled("Essentials")) {
-            if (isMessageEnabled(channelName, TemplateName.IRC_ESS_HELPOP) || override) {
-                String newMessage = filterMessage(
-                        plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, plugin.getMessageTemplate(
-                                botNick, channelName, TemplateName.IRC_ESS_HELPOP), message), channelName);
-                if (!newMessage.isEmpty()) {
-                    plugin.broadcastToGame(newMessage, channelName, "essentials.helpop.receive");
-                    messageSent = true;
-                }
-            }
-        }
-
-        /*
-         Send messages to AdminPrivateChat if enabled
-         */
-        if (plugin.adminPrivateChatHook != null) {
-            if (isMessageEnabled(channelName, TemplateName.IRC_ADMIN_CHAT) || override) {
-                String newMessage = filterMessage(
-                        plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_ADMIN_CHAT), message), channelName);
-                if (!newMessage.isEmpty()) {
-                    plugin.adminPrivateChatHook.sendMessage(newMessage, user.getNick());
-                    messageSent = true;
-                }
-            }
-        }
-
-        /*
-         Send messages to Discord if enabled
-         */
-        if (isMessageEnabled(channelName, TemplateName.IRC_DISCORD_CHAT) && plugin.discHook != null) {
-            String discordChannelName = discordChannel.get(channelName);
-            String discordTemplate = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_DISCORD_CHAT);
-            plugin.logDebug("broadcastChat [Discord]: " + discordChannelName + ": " + discordTemplate);
-            String rawDiscordMessage = filterMessage(
-                    plugin.tokenizer.ircChatToDiscordTokenizer(this, user, channel, discordTemplate, message, discordChannelName), channelName);
-            if (!rawDiscordMessage.isEmpty()) {
-                plugin.discHook.sendMessage(discordChannelName, rawDiscordMessage);
-                messageSent = true;
             }
         }
 
@@ -3140,36 +2250,6 @@ public final class PurpleBot {
     }
 
     /**
-     * Send received private chat to a player
-     *
-     * @param user
-     * @param from
-     * @param pName
-     * @param msg
-     */
-    public void playerCrossChat(User user, String from, String pName, String msg) {
-        if (true) {
-            Player player = plugin.getServer().getPlayer(pName);
-            if (plugin.isMuted(player)) {
-                return;
-            }
-            if (player != null) {
-                if (player.isOnline()) {
-                    plugin.logDebug("Yup, " + pName + " is a valid player...");
-                    String template = plugin.getMessageTemplate(botNick, "", TemplateName.CROSS_CHAT);
-                    String m = template.replace("%MESSAGE%", msg).replace("%SERVER%", user.getNick());
-                    player.sendMessage(plugin.colorConverter.ircColorsToGame(m));
-                    plugin.privateMsgReply.put(pName, from);
-                } else {
-                    //no such player online
-                }
-            } else {
-                //asyncIRCMessage(from, "Player not found (possibly offline): " + pName);
-            }
-        }
-    }
-
-    /**
      * Broadcast action messages from IRC
      *
      * @param user
@@ -3207,51 +2287,6 @@ public final class PurpleBot {
             }
         }
 
-        /*
-         Send IRC action messages to VentureChat if enabled
-         */
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_ACTION) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getIrcVentureChatActionTemplate(botNick, vcChannel);
-            plugin.logDebug("broadcastAction [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = filterMessage(
-                    plugin.tokenizer.ircChatToVentureChatTokenizer(this, user, channel, vcTemplate, message, vcChannel), channelName);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
-        }
-
-        /*
-         Send IRC action messages to VentureChat if enabled
-         */
-        if (plugin.dynmapHook != null) {
-            if (isMessageEnabled(channelName, TemplateName.IRC_ACTION_DYNMAP_WEB_CHAT)) {
-                String template = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_ACTION_DYNMAP_WEB_CHAT);
-                String rawDWMessage = filterMessage(
-                        plugin.tokenizer.ircChatToGameTokenizer(this, user, channel, template, message), channelName);
-                plugin.dynmapHook.sendMessage(user.getNick(), rawDWMessage);
-            }
-        }
-
-        /*
-         Send IRC action messages to Discord if enabled
-         */
-        if (isMessageEnabled(channelName, TemplateName.IRC_DISCORD_ACTION) && plugin.discHook != null) {
-            String discordChannelName = discordChannel.get(channelName);
-            String discordTemplate = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_DISCORD_ACTION);
-            plugin.logDebug("broadcastAction [Discord]: " + discordChannelName + ": " + discordTemplate);
-            String rawDiscordMessage = filterMessage(
-                    plugin.tokenizer.ircChatToDiscordTokenizer(this, user, channel, discordTemplate, message, discordChannelName), channelName);
-            if (!rawDiscordMessage.isEmpty()) {
-                plugin.discHook.sendMessage(discordChannelName, rawDiscordMessage);
-            }
-        }
-
     }
 
     /**
@@ -3276,22 +2311,6 @@ public final class PurpleBot {
             String template = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_HERO_KICK);
             String message = plugin.tokenizer.ircKickToHeroChatTokenizer(this, recipient, kicker, reason, channel, template, hChannel);
             plugin.herochatHook.sendHeroMessage(hChannel, message);
-        }
-
-        // Broadcast kick message to VentureChat
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_KICK) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getMessageTemplate(botNick, vcChannel, TemplateName.IRC_VENTURE_KICK);
-            plugin.logDebug("broadcastIRCkick [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = plugin.tokenizer.ircKickTokenizer(this, recipient, kicker, reason, channel, vcTemplate);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
         }
     }
 
@@ -3361,22 +2380,6 @@ public final class PurpleBot {
             plugin.herochatHook.sendHeroMessage(heroChannelMap.get(channelName), message);
         }
 
-        // Broadcast join message to VentureChat
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_JOIN) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getMessageTemplate(botNick, vcChannel, TemplateName.IRC_VENTURE_JOIN);
-            plugin.logDebug("broadcastIRCJoin [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = plugin.tokenizer.chatIRCTokenizer(this, user, channel, vcTemplate);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
-        }
-
     }
 
     public void broadcastIRCPart(User user, org.pircbotx.Channel channel) {
@@ -3398,22 +2401,6 @@ public final class PurpleBot {
             String message = plugin.tokenizer.ircChatToHeroChatTokenizer(this, user, channel, template, hChannel);
             plugin.herochatHook.sendHeroMessage(hChannel, message);
         }
-
-        // Broadcast part message to VentureChat
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_PART) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getMessageTemplate(botNick, vcChannel, TemplateName.IRC_VENTURE_PART);
-            plugin.logDebug("broadcastIRCPart [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = plugin.tokenizer.chatIRCTokenizer(this, user, channel, vcTemplate);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
-        }
     }
 
     public void broadcastIRCQuit(User user, org.pircbotx.Channel channel, String reason) {
@@ -3433,22 +2420,6 @@ public final class PurpleBot {
             String template = plugin.getMessageTemplate(botNick, channelName, TemplateName.IRC_HERO_QUIT);
             String message = plugin.tokenizer.ircChatToHeroChatTokenizer(this, user, channel, template, heroChannelMap.get(channel.getName()));
             plugin.herochatHook.sendHeroMessage(heroChannelMap.get(channel.getName()), message);
-        }
-
-        // Broadcast part message to VentureChat
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_QUIT) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getMessageTemplate(botNick, vcChannel, TemplateName.IRC_VENTURE_QUIT);
-            plugin.logDebug("broadcastIRCQuit [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = plugin.tokenizer.chatIRCTokenizer(this, user, channel, vcTemplate);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
         }
 
     }
@@ -3477,21 +2448,6 @@ public final class PurpleBot {
             plugin.herochatHook.sendHeroMessage(hChannel, message);
         }
 
-        // Broadcast topic message to VentureChat
-        if (isMessageEnabled(channelName, TemplateName.IRC_VENTURE_TOPIC) && plugin.ventureChatEnabled) {
-            String vcChannel = ventureChatChannel.get(channelName);
-            String vcTemplate = plugin.getMessageTemplate(botNick, vcChannel, TemplateName.IRC_VENTURE_TOPIC);
-            plugin.logDebug("broadcastIRCTopic [VC]: " + vcChannel + ": " + vcTemplate);
-            String rawVcMessage = plugin.tokenizer.ircTopicToGameTokenizer(this, user, channel, vcTemplate, oldTopic, topic);
-            if (!rawVcMessage.isEmpty()) {
-                plugin.vcHook.sendMessage(vcChannel, rawVcMessage);
-                if (logIrcToVentureChat.containsKey(channelName)) {
-                    if (logIrcToVentureChat.get(channelName)) {
-                        plugin.getServer().getConsoleSender().sendMessage(rawVcMessage);
-                    }
-                }
-            }
-        }
     }
 
     /**
@@ -3501,9 +2457,8 @@ public final class PurpleBot {
      * @return
      */
     public boolean isMessageEnabled(String channelName, String templateName) {
-        boolean isEnabled = enabledMessages.get(channelName).contains(templateName);
-        plugin.logDebug("[isMessageEnabled] " + channelName + ":" + templateName + ":" + isEnabled);
-        return isEnabled;
+        Collection<String> enabled = enabledMessages.get(channelName);
+        return enabled != null && enabled.contains(templateName);
     }
 
     /**
@@ -3547,54 +2502,6 @@ public final class PurpleBot {
     }
 
     /**
-     * Notify when players use commands
-     *
-     * @param player
-     * @param cmd
-     * @param params
-     */
-    public void commandNotify(Player player, String cmd, String params) {
-        if (!this.isConnected()) {
-            return;
-        }
-        if (channelCmdNotifyMode.equalsIgnoreCase("msg")) {
-            for (String recipient : channelCmdNotifyRecipients) {
-                asyncIRCMessage(recipient, plugin.tokenizer.gameCommandToIRCTokenizer(player, plugin
-                        .getMessageTemplate(botNick, recipient, TemplateName.GAME_COMMAND), cmd, params));
-            }
-        } else if (channelCmdNotifyMode.equalsIgnoreCase("ctcp")) {
-            for (String recipient : channelCmdNotifyRecipients) {
-                asyncCTCPMessage(recipient, plugin.tokenizer.gameCommandToIRCTokenizer(player, plugin
-                        .getMessageTemplate(botNick, recipient, TemplateName.GAME_COMMAND), cmd, params));
-            }
-        }
-    }
-
-    /**
-     * Send AFK message
-     *
-     * @param player
-     * @param afk
-     */
-    public void essentialsAFK(Player player, boolean afk) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.GAME_AFK) && isPlayerInValidWorld(player, channelName)) {
-                String template;
-                if (afk) {
-                    template = plugin.getMessageTemplate(botNick, channelName, TemplateName.ESS_PLAYER_AFK);
-                } else {
-                    template = plugin.getMessageTemplate(botNick, channelName, TemplateName.ESS_PLAYER_NOT_AFK);
-                }
-                plugin.logDebug("Sending AFK message to " + channelName);
-                asyncIRCMessage(channelName, plugin.tokenizer.gamePlayerAFKTokenizer(player, template));
-            }
-        }
-    }
-
-    /**
      * Send a private message to a player
      *
      * @param sender
@@ -3612,67 +2519,6 @@ public final class PurpleBot {
     }
 
     /**
-     * Send a private message to a remote linked bot.
-     *
-     * @param sender
-     * @param remoteBot
-     * @param remotePlayer
-     * @param message
-     */
-    public void msgRemotePlayer(Player sender, String remoteBot, String remotePlayer, String message) {
-        String msg = plugin.tokenizer.gameChatToIRCTokenizer(sender,
-                plugin.getMessageTemplate(botNick, "", TemplateName.GAME_PCHAT), message);
-        if (botLinks.containsKey(remoteBot)) {
-            String code = botLinks.get(remoteBot);
-            String from = sender.getName();
-            String clearText = "PRIVATE_MSG:" + code + ":" + from + ":" + remotePlayer + ":" + msg;
-            asyncCTCPMessage(remoteBot, plugin.encodeLinkMsg(PurpleIRC.LINK_CMD, clearText));
-        } else {
-            sender.sendMessage(ChatColor.RED + "Not linked to " + ChatColor.WHITE + remoteBot);
-        }
-        if (logPrivateChat) {
-            plugin.logInfo("Private message from game: " + sender.getName() + " -> " + remotePlayer + ": " + message);
-        }
-    }
-
-    public void sendRemotePlayerInfo() {
-        plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, new Runnable() {
-            @Override
-            public void run() {
-                if (botLinkingEnabled) {
-                    for (String remoteBot : botLinks.keySet()) {
-                        String code = botLinks.get(remoteBot);
-                        String clearText = "PLAYER_INFO:" + code + ":"
-                                + plugin.getOnlinePlayerCount()
-                                + ":" + plugin.getServer().getMaxPlayers();
-                        List<String> players = new ArrayList<>();
-                        for (Player player : plugin.getServer().getOnlinePlayers()) {
-                            players.add(player.getName());
-                        }
-                        clearText = clearText + ":" + Joiner.on(",").join(players);
-                        asyncCTCPMessage(remoteBot, plugin.encodeLinkMsg(PurpleIRC.LINK_CMD, clearText));
-                    }
-                }
-            }
-        }, 20);
-    }
-
-    /**
-     * Send a private message to a remote linked bot.
-     *
-     * @param remoteBot
-     * @param remotePlayer
-     * @param message
-     */
-    public void replyToRemotePlayer(String remotePlayer, String remoteBot, String message) {
-        if (botLinks.containsKey(remoteBot)) {
-            String code = botLinks.get(remoteBot);
-            String clearText = "PRIVATE_AUTO_REPLY:" + code + ":" + botNick + ":" + remotePlayer + ":" + message;
-            asyncCTCPMessage(remoteBot, plugin.encodeLinkMsg(PurpleIRC.LINK_CMD, clearText));
-        }
-    }
-
-    /**
      *
      * @param nick
      * @param message
@@ -3681,38 +2527,6 @@ public final class PurpleBot {
         String msg = plugin.tokenizer.gameChatToIRCTokenizer("console",
                 plugin.getMessageTemplate(botNick, "", TemplateName.CONSOLE_CHAT), message);
         asyncIRCMessage(nick, msg);
-    }
-
-    /**
-     * Send a private message to remote player.
-     *
-     * @param sender
-     * @param remoteBot
-     * @param remotePlayer
-     * @param message
-     */
-    public void msgRemotePlayer(CommandSender sender, String remoteBot, String remotePlayer, String message) {
-        String msg = plugin.tokenizer.gameChatToIRCTokenizer(sender.getName(),
-                plugin.getMessageTemplate(botNick, "", TemplateName.CONSOLE_CHAT), message);
-        if (botLinks.containsKey(remoteBot)) {
-            String code = botLinks.get(remoteBot);
-            String from = sender.getName();
-            String clearText = "PRIVATE_MSG:" + code + ":" + from + ":" + remotePlayer + ":" + msg;
-            asyncCTCPMessage(remoteBot, plugin.encodeLinkMsg(PurpleIRC.LINK_CMD, clearText));
-        } else {
-            sender.sendMessage(ChatColor.RED + "Not linked to " + ChatColor.WHITE + remoteBot);
-        }
-    }
-
-    /**
-     *
-     * @param player
-     * @return
-     */
-    protected String getFactionName(Player player) {
-        MPlayer mPlayer = MPlayer.get(player);
-        Faction faction = mPlayer.getFaction();
-        return faction.getName();
     }
 
     public boolean isConnected() {
@@ -3742,7 +2556,6 @@ public final class PurpleBot {
                 break;
             }
         }
-        plugin.logDebug("[isValidChannel] [c: " + channelName + "] [b: " + valid + "]");
         return valid;
     }
 
@@ -3760,182 +2573,6 @@ public final class PurpleBot {
 
     public String getFileName() {
         return fileName;
-    }
-
-    public String prismBlockStateChangeTokens(String message, ArrayList<BlockStateChange> blockStateChange) {
-        String X;
-        String Y;
-        String Z;
-        String origBlock;
-        String newBlock;
-        String blockWorld;
-        try {
-            blockWorld = String.valueOf(blockStateChange.get(0).getNewBlock().getWorld().getName());
-        } catch (Exception ex) {
-            plugin.logDebug(ex.getMessage());
-            blockWorld = "";
-        }
-        try {
-            origBlock = String.valueOf(blockStateChange.get(0).getOriginalBlock().getType().name());
-        } catch (Exception ex) {
-            plugin.logDebug(ex.getMessage());
-            origBlock = "";
-        }
-        try {
-            newBlock = String.valueOf(blockStateChange.get(0).getNewBlock().getType().name());
-        } catch (Exception ex) {
-            plugin.logDebug(ex.getMessage());
-            newBlock = "";
-        }
-        try {
-            X = String.valueOf(blockStateChange.get(0).getNewBlock().getX());
-            Y = String.valueOf(blockStateChange.get(0).getNewBlock().getY());
-            Z = String.valueOf(blockStateChange.get(0).getNewBlock().getZ());
-        } catch (Exception ex) {
-            plugin.logDebug(ex.getMessage());
-            X = "";
-            Y = "";
-            Z = "";
-        }
-        if (X == null) {
-            X = "";
-        }
-        if (Y == null) {
-            Y = "";
-        }
-        if (Z == null) {
-            Z = "";
-        }
-        if (blockWorld == null) {
-            blockWorld = null;
-        }
-        if (origBlock == null) {
-            origBlock = "";
-        }
-        if (newBlock == null) {
-            newBlock = "";
-        }
-        return message
-                .replace("%ORIGINALBLOCK%", origBlock)
-                .replace("%NEWBLOCK%", newBlock)
-                .replace("%X%", X)
-                .replace("%Y%", Y)
-                .replace("%Z%", Z)
-                .replace("%BLOCKWORLD%", blockWorld);
-    }
-
-    public void gamePrismRollback(Player player, QueryParameters queryParams, ArrayList<BlockStateChange> blockStateChange) {
-        if (!this.isConnected()) {
-            return;
-        }
-        String keyword = queryParams.getKeyword();
-        String sortDirection = queryParams.getSortDirection();
-        String worldName = queryParams.getWorld();
-        String id = String.valueOf(queryParams.getId());
-        String radius = String.valueOf(queryParams.getRadius());
-        if (keyword == null) {
-            keyword = "";
-        }
-        if (sortDirection == null) {
-            sortDirection = "";
-        }
-        if (worldName == null) {
-            worldName = "";
-        }
-        if (id == null) {
-            id = "";
-        }
-        if (radius == null) {
-            radius = "";
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.PRISM_ROLLBACK)) {
-                asyncIRCMessage(channelName, prismBlockStateChangeTokens(plugin.tokenizer
-                        .playerTokenizer(player, plugin.getMessageTemplate(botNick, channelName, TemplateName.PRISM_ROLLBACK))
-                        .replace("%COMMAND%", queryParams.getOriginalCommand())
-                        .replace("%KEYWORD%", keyword)
-                        .replace("%SORTDIRECTION%", sortDirection)
-                        .replace("%PARAMWORLD%", worldName)
-                        .replace("%ID%", id)
-                        .replace("%RADIUS%", radius), blockStateChange
-                ));
-            }
-        }
-    }
-
-    public void gamePrismRollback(String name, QueryParameters queryParams, ArrayList<BlockStateChange> blockStateChange) {
-        if (!this.isConnected()) {
-            return;
-        }
-        String keyword = queryParams.getKeyword();
-        String sortDirection = queryParams.getSortDirection();
-        String worldName = queryParams.getWorld();
-        String id = String.valueOf(queryParams.getId());
-        String radius = String.valueOf(queryParams.getRadius());
-        if (keyword == null) {
-            keyword = "";
-        }
-        if (sortDirection == null) {
-            sortDirection = "";
-        }
-        if (worldName == null) {
-            worldName = "";
-        }
-        if (id == null) {
-            id = "";
-        }
-        if (radius == null) {
-            radius = "";
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.PRISM_ROLLBACK)) {
-                asyncIRCMessage(channelName, prismBlockStateChangeTokens(plugin.tokenizer
-                        .gameChatToIRCTokenizer(name, plugin.getMessageTemplate(botNick, channelName, TemplateName.PRISM_ROLLBACK))
-                        .replace("%NAME%", name)
-                        .replace("%COMMAND%", queryParams.getOriginalCommand())
-                        .replace("%KEYWORD%", keyword)
-                        .replace("%SORTDIRECTION%", sortDirection)
-                        .replace("%PARAMWORLD%", worldName)
-                        .replace("%ID%", id)
-                        .replace("%RADIUS%", radius), blockStateChange
-                ));
-            }
-        }
-    }
-
-    public void gamePrismDrainOrExtinguish(String template, Player player, int radius, ArrayList<BlockStateChange> blockStateChange) {
-        if (!this.isConnected()) {
-            return;
-        }
-        String radiusStr = String.valueOf(radius);
-
-        if (radiusStr == null) {
-            radiusStr = "";
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, template)) {
-                asyncIRCMessage(channelName, prismBlockStateChangeTokens(plugin.tokenizer
-                        .playerTokenizer(player, plugin.getMessageTemplate(botNick, channelName, template))
-                        .replace("%RADIUS%", radiusStr), blockStateChange
-                ));
-            }
-        }
-    }
-
-    public void gamePrismCustom(Player player, String actionName, String message, String pluginName) {
-        if (!this.isConnected()) {
-            return;
-        }
-        for (String channelName : botChannels) {
-            if (isMessageEnabled(channelName, TemplateName.PRISM_CUSTOM)) {
-                asyncIRCMessage(channelName, plugin.tokenizer
-                        .playerTokenizer(player, plugin.getMessageTemplate(botNick, channelName, TemplateName.PRISM_CUSTOM))
-                        .replace("%ACTION%", actionName)
-                        .replace("%MESSAGE%", message)
-                        .replace("%PLUGIN%", pluginName)
-                );
-            }
-        }
     }
 
     /**
@@ -3965,11 +2602,24 @@ public final class PurpleBot {
                 target = user.getNick();
             }
             String myMessage = ChatColor.translateAlternateColorCodes('&', plugin.colorConverter.gameColorsToIrc(joinNoticeMessage.replace("%NAME%", user.getNick())));
-            if (joinNoticeMessage.startsWith("/")) {
-                plugin.commandQueue.add(new IRCCommand(
-                        new IRCCommandSender(this, target, plugin, joinResponseType, "CONSOLE", "%RESULT%"),
-                        new IRCConsoleCommandSender(this, target, plugin, joinResponseType, "CONSOLE"),
-                        myMessage.trim().substring(1)));
+            if (joinNoticeMessage.trim().startsWith("/")) {
+                // Server commands are never executed from IRC. Only "/list" is
+                // supported and answered internally with the player list.
+                if (joinNoticeMessage.trim().equalsIgnoreCase("/list")) {
+                    String list = plugin.getMCPlayers(this, channel.getName());
+                    switch (joinResponseType) {
+                        case CTCP:
+                            asyncCTCPMessage(target, list);
+                            break;
+                        case NOTICE:
+                            asyncNoticeMessage(target, list);
+                            break;
+                        default:
+                            asyncIRCMessage(target, list);
+                    }
+                } else {
+                    plugin.logDebug("join-notice: running commands from IRC is disabled: " + joinNoticeMessage);
+                }
             } else if (joinNoticeCtcp) {
                 asyncCTCPMessage(target, myMessage);
             } else {

@@ -50,29 +50,29 @@ public class HeroChatListener implements Listener {
      *
      * @param event
      */
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onChannelChatEvent(ChannelChatEvent event) {
-        Chatter chatter = event.getSender();
-        Channel channel = chatter.getActiveChannel();
-        if (channel instanceof ConversationChannel || event.getFormat().contains("{convopartner}")) {
-            plugin.logDebug("Ignoring private message: " + event.getMessage());
+        if (plugin.ircBots.isEmpty() || event.getResult() != Result.ALLOWED) {
             return;
         }
-        Result result = event.getResult();
-        plugin.logDebug("HC Format: " + event.getFormat());
-        plugin.logDebug("HC Result: " + event.getResult());
-        if (plugin.heroPrivateChatFormat.equals(event.getFormat())) {
-            plugin.logDebug("HC Private: TRUE");
+        Chatter chatter = event.getSender();
+        Channel channel = chatter.getActiveChannel();
+        String format = event.getFormat();
+        if (format == null) {
+            format = "";
+        }
+        if (channel instanceof ConversationChannel || format.contains("{convopartner}")
+                || format.equals(plugin.heroPrivateChatFormat)) {
             return;
         }
 
         ChatColor chatColor = event.getChannel().getColor();
         Player player = chatter.getPlayer();
-        if (player.hasPermission("irc.message.gamechat")
-                && chatter.getChannels().contains(event.getChannel())
-                && result.equals(Result.ALLOWED)) {
+        if (player != null && player.hasPermission("irc.message.gamechat")
+                && chatter.getChannels().contains(event.getChannel())) {
+            boolean emote = format.equals(plugin.heroChatEmoteFormat);
             for (PurpleBot ircBot : plugin.ircBots.values()) {
-                if (plugin.heroChatEmoteFormat.equals(event.getFormat())) {
+                if (emote) {
                     plugin.logDebug("HC Emote: TRUE");
                     heroAction(ircBot, chatter, chatColor, event.getMessage());
                 } else {

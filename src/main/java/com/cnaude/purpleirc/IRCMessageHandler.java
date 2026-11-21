@@ -204,11 +204,6 @@ public class IRCMessageHandler {
                             case "@bukkit":
                                 sendMessage(ircBot, target, plugin.getServer().getBukkitVersion(), responseType);
                                 break;
-                            case "@rtsmb":
-                                if (plugin.reportRTSHook != null) {
-                                    plugin.reportRTSHook.modBroadcast(user.getNick(), commandArgs);
-                                }
-                                break;
                             case "@msg":
                                 ircBot.playerChat(user, channel, target, commandArgs);
                                 break;
@@ -216,74 +211,14 @@ public class IRCMessageHandler {
                                 ircBot.playerReplyChat(user, channel, target, commandArgs);
                                 break;
                             case "@clearqueue":
-                                sendMessage(ircBot, target, plugin.commandQueue.clearQueue(), responseType);
                                 sendMessage(ircBot, target, ircBot.messageQueue.clearQueue(), responseType);
                                 break;
-                            case "@query":
-                                sendMessage(ircBot, target, plugin.getRemotePlayers(commandArgs), responseType);
-                                break;
-                            case "@a":
-                                if (plugin.adminPrivateChatHook != null && commandArgs != null) {
-                                    String newMessage = ircBot.filterMessage(
-                                            plugin.tokenizer.ircChatToGameTokenizer(ircBot, user, channel, plugin.getMessageTemplate(ircBot.botNick, channelName, TemplateName.IRC_ADMIN_CHAT), commandArgs), channelName);
-                                    plugin.adminPrivateChatHook.sendMessage(newMessage, user.getNick());
-                                    String acResponse = plugin.tokenizer.msgChatResponseTokenizer(user.getNick(), target, commandArgs, plugin.getMessageTemplate(TemplateName.IRC_ADMIN_RESPONSE));
-                                    if (!acResponse.isEmpty()) {
-                                        sendMessage(ircBot, target, acResponse, responseType);
-                                    }
-                                }
-                                break;
                             default:
-                                if (commandArgs == null) {
-                                    commandArgs = "";
-                                }
-
-                                if (commandArgs.isEmpty() && argsRequired) {
-                                    plugin.logDebug("GM BAIL: \"" + gameCommand.trim() + "\"");
-                                    String usageResponse = plugin.colorConverter.gameColorsToIrc(
-                                            ChatColor.translateAlternateColorCodes('&', gcUsage));
-                                    sendMessage(ircBot, target, usageResponse, responseType);
-                                    break gc_loop;
-                                }
-
-                                if (gameCommand.contains("%ARGS%")) {
-                                    gameCommand = gameCommand.replace("%ARGS%", commandArgs);
-                                }
-
-                                if (gameCommand.contains("%NAME%")) {
-                                    gameCommand = gameCommand.replace("%NAME%", user.getNick());
-                                }
-
-                                if (gameCommand.matches(".*%ARG\\d+%.*")) {
-                                    String commandArgsArray[] = commandArgs.split(" ");
-                                    for (int i = 0; i < commandArgsArray.length; i++) {
-                                        gameCommand = gameCommand.replace("%ARG" + (i + 1) + "%", commandArgsArray[i]);
-                                    }
-                                }
-
-                                Pattern pattern = Pattern.compile(".*%ARG(\\d+)\\+%.*");
-                                Matcher matcher = pattern.matcher(gameCommand);
-                                if (matcher.matches()) {
-                                    String commandArgsArray[] = commandArgs.split(" ");
-                                    int startPos = Integer.valueOf(matcher.group(1));
-                                    if (commandArgsArray.length >= startPos) {
-                                        gameCommand = gameCommand.replace("%ARG" + startPos + "+%",
-                                                Joiner.on(" ").join(Arrays.copyOfRange(commandArgsArray, startPos - 1, commandArgsArray.length)));
-                                    }
-                                }
-
-                                plugin.logDebug("GM: \"" + gameCommand.trim() + "\"");
-                                try {
-                                    plugin.commandQueue.add(new IRCCommand(
-                                            new IRCCommandSender(ircBot, target, plugin, responseType, senderName, outputTemplate),
-                                            new IRCConsoleCommandSender(ircBot, target, plugin, responseType, senderName),
-                                            gameCommand.trim()
-                                    ));
-                                } catch (Exception ex) {
-                                    plugin.logError(ex.getMessage());
-                                }
-
-                                break;
+                                // Running server/console commands from IRC is disabled.
+                                // Only the built-in @ commands above are supported.
+                                plugin.logDebug("Ignoring IRC command '" + command + "' (game_command: "
+                                        + gameCommand + "): server commands from IRC are disabled.");
+                                break gc_loop;
                         }
                     }
                 } else {
@@ -380,7 +315,11 @@ public class IRCMessageHandler {
         if (commandMap.containsKey(myChannel)) {
             List<String> sortedCommands = new ArrayList<>();
             for (String command : commandMap.get(myChannel).keySet()) {
-                sortedCommands.add(command);
+                // only list built-in commands; server commands can't be run from IRC
+                String gc = commandMap.get(myChannel).get(command).get("game_command");
+                if (gc != null && gc.startsWith("@")) {
+                    sortedCommands.add(command);
+                }
             }
             Collections.sort(sortedCommands, Collator.getInstance());
             String cmds = Joiner.on(", ").join(sortedCommands);

@@ -4,27 +4,12 @@ description: ${project.description}
 author: cnaude
 website: ${project.url}
 main: com.cnaude.purpleirc.PurpleIRC
+api-version: '26.3'
 softdepend:
+- Herochat
 - Vault
-- Factions
-- FactionChat
-- HeroChat
-- mcMMO
-- CleverNotch
-- TitanChat
-- ReportRTS
-- Essentials
-- TownyChat
-- dynmap
-- Shortify
-- OreBroadcast
-- RedditStream
-- AdminPrivateChat
-- SuperVanish
-- PremiumVanish
-- VanishNoPacket
+- LuckPerms
 - PlaceholderAPI
-- DiscordSRV
 commands:
     irc:
         description: Various irc commands
@@ -117,18 +102,6 @@ permissions:
   'irc.hooks':
     description: Gives player access to the /irc hooks command.
     default: op
-  'irc.link':
-    description: Gives player access to the /irc link command.
-    default: op
-  'irc.linkaccept':
-    description: Gives player access to the /irc linkaccept command.
-    default: op
-  'irc.slist':
-    description: Gives player access to the /irc slist command.
-    default: true
-  'irc.smsg':
-    description: Gives player access to the /irc smsg command.
-    default: true
   'irc.addban':
     description: Gives player access to the /addban link command.
     default: op

@@ -17,6 +17,7 @@
 package com.cnaude.purpleirc.Hooks;
 
 import com.cnaude.purpleirc.PurpleIRC;
+import com.dthielke.herochat.Channel;
 import com.dthielke.herochat.ChannelManager;
 import com.dthielke.herochat.Herochat;
 
@@ -36,24 +37,53 @@ public class HerochatHook {
         this.plugin = plugin;
     }
 
-    public void sendHeroMessage(String heroChannel, String message) {
-        getChannelManager().getChannel(heroChannel).sendRawMessage(message);
+    /**
+     * Send a raw message to a Herochat channel. IRC events arrive on the IRC
+     * thread, so the actual send is handed to the main thread.
+     *
+     * @param heroChannel channel name or nick
+     * @param message already formatted message
+     */
+    public void sendHeroMessage(final String heroChannel, final String message) {
+        if (heroChannel == null || message == null || message.isEmpty()) {
+            return;
+        }
+        plugin.runSync(() -> {
+            Channel channel = getChannel(heroChannel);
+            if (channel != null) {
+                channel.sendRawMessage(message);
+            } else {
+                plugin.logError("Herochat channel is invalid: " + heroChannel);
+            }
+        });
     }
 
     public String getHeroNick(String channel) {
-        return getChannelManager().getChannel(channel).getNick();
+        Channel c = getChannel(channel);
+        return c == null ? "" : c.getNick();
     }
 
     public String getHeroColor(String channel) {
-        return getChannelManager().getChannel(channel).getColor().toString();
+        Channel c = getChannel(channel);
+        return c == null || c.getColor() == null ? "" : c.getColor().toString();
     }
 
     public boolean isValidChannel(String channel) {
-        return getChannelManager().hasChannel(channel);
+        ChannelManager cm = getChannelManager();
+        return channel != null && cm != null && cm.hasChannel(channel);
     }
 
     public String getChannelName(String channel) {
-        return getChannelManager().getChannel(channel).getName();
+        Channel c = getChannel(channel);
+        return c == null ? channel : c.getName();
+    }
+
+    private Channel getChannel(String channel) {
+        ChannelManager cm = getChannelManager();
+        if (channel == null || cm == null) {
+            return null;
+        }
+        return cm.getChannel(channel);
     }
 
     private ChannelManager getChannelManager() {

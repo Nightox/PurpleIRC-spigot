@@ -46,15 +46,14 @@ public class QuitListener extends ListenerAdapter {
      */
     @Override
     public void onQuit(QuitEvent event) {
-        String nick = event.getUser().getNick();
-        for (String channelName : ircBot.channelNicks.keySet()) {
-            if (ircBot.channelNicks.get(channelName).contains(nick)) {
-                ircBot.broadcastIRCQuit(event.getUser(), ircBot.getChannel(channelName), event.getReason());
-                if (plugin.netPackets != null) {
-                    plugin.netPackets.remFromTabList(nick);
-                }
+        if (event.getUser() == null || event.getDaoSnapshot() == null) {
+            return;
+        }
+        String reason = event.getReason() == null ? "" : event.getReason();
+        for (org.pircbotx.Channel channel : event.getDaoSnapshot().getChannels(event.getUser())) {
+            if (ircBot.isValidChannel(channel.getName())) {
+                ircBot.broadcastIRCQuit(event.getUser(), channel, reason);
             }
-            ircBot.channelNicks.get(channelName).remove(nick);
         }
     }
 }

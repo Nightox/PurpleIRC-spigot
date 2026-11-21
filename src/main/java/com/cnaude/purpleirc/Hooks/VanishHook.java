@@ -21,6 +21,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.metadata.MetadataValue;
 
 /**
+ * Generic vanish check using the common "vanished" player metadata (set by
+ * CMI and most vanish plugins).
  *
  * @author Chris Naude
  */
@@ -42,22 +44,12 @@ public class VanishHook {
      * @return
      */
     public boolean isVanished(Player player) {
-        // Try SuperVanish first
-        if (plugin.superVanishHook != null) {
-            return plugin.superVanishHook.isVanished(player);
-        } else {
-            // Fallback to other Vanish
-            if (player.hasMetadata("vanished")) {
-                plugin.logDebug("Player " + player.getName() + " has vanished metadata" + player.getMetadata("vanished").get(0));
-                MetadataValue md = player.getMetadata("vanished").get(0);
-                if (md.asBoolean()) {
-                    plugin.logDebug("Player " + player.getName() + " is vanished.");
-                    return true;
-                } else {
-                    plugin.logDebug("Player " + player.getName() + " is NOT vanished.");
-                }
-            } else {
-                plugin.logDebug("Player " + player.getName() + " has NO vanished metadata.");
+        if (player == null) {
+            return false;
+        }
+        for (MetadataValue md : player.getMetadata("vanished")) {
+            if (md.asBoolean()) {
+                return true;
             }
         }
         return false;

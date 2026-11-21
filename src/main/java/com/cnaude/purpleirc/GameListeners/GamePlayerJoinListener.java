@@ -18,6 +18,7 @@ package com.cnaude.purpleirc.GameListeners;
 
 import com.cnaude.purpleirc.PurpleBot;
 import com.cnaude.purpleirc.PurpleIRC;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -45,24 +46,21 @@ public class GamePlayerJoinListener implements Listener {
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoinEvent(final PlayerJoinEvent event) {
-        plugin.logDebug("onPlayerJoinEvent [" + plugin.joinDelay + "]: " + event.getPlayer().getName());
-        if (plugin.kickedPlayers.contains(event.getPlayer().getName())) {
-            plugin.kickedPlayers.remove(event.getPlayer().getName());
-            plugin.logDebug("Removing player " + event.getPlayer().getName() + " from the recently kicked list.");
+        final Player player = event.getPlayer();
+        final String joinMessage = event.getJoinMessage();
+        plugin.updateDisplayNameCache(player);
+        plugin.updateUuidCache(player);
+        plugin.clearHostCache(player);
+        if (plugin.ircBots.isEmpty()) {
+            return;
         }
-        plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, new Runnable() {
-            @Override
-            public void run() {
-                plugin.clearHostCache(event.getPlayer());
-                for (PurpleBot ircBot : plugin.ircBots.values()) {
-                    ircBot.gameJoin(event.getPlayer(), event.getJoinMessage());
-                    if (plugin.netPackets != null) {
-                        plugin.netPackets.updateTabList(event.getPlayer());
-                    }
-                    ircBot.sendRemotePlayerInfo();
-                }
-                plugin.updateDisplayNameCache(event.getPlayer());
-                plugin.updateUuidCache(event.getPlayer());
+        // Delay so vanish plugins can apply their state first.
+        plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            for (PurpleBot ircBot : plugin.ircBots.values()) {
+                ircBot.gameJoin(player, joinMessage);
             }
         }, plugin.joinDelay);
     }
