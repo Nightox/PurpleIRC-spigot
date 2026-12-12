@@ -16,6 +16,7 @@
  */
 package com.cnaude.purpleirc.Commands;
 
+import com.cnaude.purpleirc.PurpleBot;
 import com.cnaude.purpleirc.PurpleIRC;
 import org.bukkit.command.CommandSender;
 
@@ -27,7 +28,7 @@ public class Reload implements IRCCommandInterface {
 
     private final PurpleIRC plugin;
     private final String usage = "";
-    private final String desc = "Reload the plugin.";
+    private final String desc = "Reload config.yml and all bot configs, then reconnect the bots.";
     private final String name = "reload";
 
     /**
@@ -45,10 +46,13 @@ public class Reload implements IRCCommandInterface {
      */
     @Override
     public void dispatch(CommandSender sender, String[] args) {
-        sender.sendMessage("Disabling PurpleIRC...");
-        plugin.getServer().getPluginManager().disablePlugin(plugin);
-        sender.sendMessage("Enabling PurpleIRC...");
-        plugin.getServer().getPluginManager().enablePlugin(plugin);
+        // Do not disable/enable the plugin here: on Paper, disablePlugin() closes the
+        // plugin's classloader and jar, so later class loads fail with "zip file closed".
+        plugin.reloadMainConfig(sender);
+        for (PurpleBot ircBot : plugin.ircBots.values()) {
+            ircBot.reloadConfig(sender);
+            ircBot.reload(sender);
+        }
     }
 
     @Override
