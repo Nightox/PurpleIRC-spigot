@@ -307,6 +307,9 @@ public final class PurpleBot {
                 .setMessageDelay(chatDelay)
                 .setRealName(botRealName)
                 .setMaxLineLength(ircMaxLineLength)
+                // The plugin disconnects the bot itself in onDisable; PircBotX's
+                // own JVM shutdown hook only races with that at server stop.
+                .setShutdownHookEnabled(false)
                 //.setAutoReconnect(autoConnect) // Why doesn't this work?
                 .setServer(botServer, botServerPort, botServerPass);
         //addAutoJoinChannels(configBuilder);
@@ -514,11 +517,12 @@ public final class PurpleBot {
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, new Runnable() {
             @Override
             public void run() {
+                final PircBotX ircBot = bot;
                 try {
                     if (!reload) {
                         plugin.logInfo(connectMessage);
                     }
-                    bot.startBot();
+                    ircBot.startBot();
                     reconnectCount = 0;
                 } catch (IOException | IrcException ex) {
                     if (reconnectCount <= plugin.reconnectSuppression) {
@@ -526,6 +530,16 @@ public final class PurpleBot {
                                 + " [Nick: " + botNick + "] [Error: " + ex.getMessage() + "]");
                     }
                     reconnectCount++;
+                } catch (RuntimeException ex) {
+                    // PircBotX 2.2 bug: when the server answers QUIT with ERROR, the
+                    // input parser already shuts the bot down, and the read loop then
+                    // calls shutdown() a second time on EOF. The bot is disconnected
+                    // either way, so this is harmless.
+                    if (ircBot.getState() == PircBotX.State.DISCONNECTED) {
+                        plugin.logDebug("Ignoring PircBotX double shutdown: " + ex.getMessage());
+                    } else {
+                        throw ex;
+                    }
                 }
             }
         });
